@@ -3,19 +3,73 @@ const path = require('path');
 
 let mainWindow;
 let tray = null;
+let currentMode = 'idle';
+
+// Menu labels for each mode — shown in the tray with a ✓ when active
+const MODES = [
+  { key: 'idle',  label: '静止（呼吸）' },
+  { key: 'wave',  label: '👋 挥手' },
+  { key: 'dance', label: '💃 跳舞' },
+  { key: 'walk',  label: '🚶 走路' },
+  { key: 'jump',  label: '🎪 跳跃' },
+  { key: 'bow',   label: '🙇 鞠躬' },
+  { key: 'float', label: '✨ 悬浮' }
+];
 
 function createTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'pet_photo.png'));
   const trayIcon = icon.resize({ width: 16, height: 16 });
   tray = new Tray(trayIcon);
+  tray.setToolTip('DesktopPet — 桌面宠物');
+  refreshTrayMenu();
+  tray.on('double-click', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.isVisible() ? mainWindow.hide() : mainWindow.show();
+    }
+  });
+}
+
+function refreshTrayMenu() {
+  const animationItems = MODES.map((m) => ({
+    label: m.label,
+    type: 'radio',
+    checked: currentMode === m.key,
+    click: () => {
+      currentMode = m.key;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('mode-change', m.key);
+      }
+      refreshTrayMenu();
+    }
+  }));
+
   const contextMenu = Menu.buildFromTemplate([
-    { label: '显示宠物', click: () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show(); } },
+    { label: '显示 / 隐藏宠物', click: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.isVisible() ? mainWindow.hide() : mainWindow.show();
+        }
+      }
+    },
+    { type: 'separator' },
+    { label: '动画模式', submenu: animationItems },
+    { type: 'separator' },
+    { label: '置顶窗口', type: 'checkbox', checked: true, click: (item) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.setAlwaysOnTop(item.checked);
+        }
+      }
+    },
+    { label: '显示在任务栏', type: 'checkbox', checked: false, click: (item) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.setSkipTaskbar(!item.checked);
+        }
+      }
+    },
     { type: 'separator' },
     { label: '退出', click: () => { app.quit(); } }
   ]);
-  tray.setToolTip('DesktopPet');
+
   tray.setContextMenu(contextMenu);
-  tray.on('double-click', () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show(); });
 }
 
 function createWindow() {
@@ -46,25 +100,22 @@ function createWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
-
-  ipcMain.on('window-move', (_event, { deltaX, deltaY }) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    const [currentX, currentY] = mainWindow.getPosition();
-    mainWindow.setPosition(currentX + deltaX, currentY + deltaY);
-  });
-
-  ipcMain.on('resize-window', (_event, { width, height }) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.setSize(width, height);
-  });
 }
+
+ipcMain.on('window-move', (_event, { deltaX, deltaY }) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const [x, y] = mainWindow.getPosition();
+  mainWindow.setPosition(x + deltaX, y + deltaY);
+});
+
+ipcMain.on('resize-window', (_event, { width, height }) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.setSize(width, height);
+});
 
 app.whenReady().then(() => {
   createTray();
   createWindow();
-});
-
-app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
