@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Desktop Pet</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-user-drag: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      user-select: none;
+    }
+    #pet-container {
+      position: relative;
+      width: 220px;
+      height: 320px;
+      cursor: grab;
+    }
+    #pet-container:active { cursor: grabbing; }
+    #shadow-layer {
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 80px;
+      height: 12px;
+      background: radial-gradient(ellipse, rgba(0,0,0,0.25) 0%, transparent 70%);
+      border-radius: 50%;
+      animation: shadow-breathe 3s ease-in-out infinite;
+    }
+    #back-layer {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%) scaleX(0.85) scaleY(0.9) skewX(3deg);
+      width: 150px;
+      height: 260px;
+      opacity: 0.1;
+      filter: blur(8px) brightness(0.3) saturate(0.2);
+    }
+    #back-layer img { width: 100%; height: 100%; object-fit: contain; }
+    #pet-body {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 150px;
+      height: 260px;
+      animation: pet-breathe 3s ease-in-out infinite;
+      filter: drop-shadow(2px 4px 6px rgba(0,0,0,0.25));
+    }
+    #pet-body img, #back-layer img, #shine-layer img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+      -webkit-user-drag: none;
+    }
+    #shine-layer {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 150px;
+      height: 260px;
+      pointer-events: none;
+      animation: pet-breathe 3s ease-in-out infinite;
+    }
+    #shine-layer img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: brightness(1.6) contrast(0.3) blur(2px);
+      opacity: 0.15;
+      mask-image: linear-gradient(160deg, rgba(255,255,255,0.6) 0%, transparent 40%);
+      -webkit-mask-image: linear-gradient(160deg, rgba(255,255,255,0.6) 0%, transparent 40%);
+    }
+    #expression-overlay {
+      position: absolute;
+      top: 5px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 28px;
+      opacity: 0;
+      pointer-events: none;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.3);
+      z-index: 10;
+    }
+    #expression-overlay.show {
+      opacity: 1;
+      animation: expression-pop 0.3s ease-out;
+    }
+    .heart-particle {
+      position: absolute;
+      pointer-events: none;
+      font-size: 16px;
+      color: #FF1744;
+      animation: heart-float 1.5s ease-out forwards;
+      opacity: 0;
+      z-index: 10;
+    }
+    @keyframes pet-breathe {
+      0%, 100% { transform: translateX(-50%) scaleY(1); }
+      50% { transform: translateX(-50%) scaleY(1.018); }
+    }
+    @keyframes shadow-breathe {
+      0%, 100% { transform: translateX(-50%) scale(1); opacity: 1; }
+      50% { transform: translateX(-50%) scale(1.04); opacity: 0.7; }
+    }
+    @keyframes expression-pop {
+      0% { transform: translateX(-50%) scale(0.3); opacity: 0; }
+      50% { transform: translateX(-50%) scale(1.2); opacity: 1; }
+      100% { transform: translateX(-50%) scale(1); opacity: 1; }
+    }
+    @keyframes heart-float {
+      0% { opacity: 1; transform: translateY(0) scale(0.5); }
+      30% { opacity: 1; transform: translateY(-18px) scale(1); }
+      100% { opacity: 0; transform: translateY(-50px) scale(0.6); }
+    }
+    @keyframes enjoy-shake {
+      0%, 100% { transform: translateX(-50%) rotate(0deg) scaleY(1.018); }
+      25% { transform: translateX(-50%) rotate(-2deg) scaleY(1.018); }
+      75% { transform: translateX(-50%) rotate(2deg) scaleY(1.018); }
+    }
+    @keyframes click-bounce {
+      0% { transform: translateX(-50%) scale(1); }
+      30% { transform: translateX(-50%) scale(0.9); }
+      60% { transform: translateX(-50%) scale(1.06); }
+      100% { transform: translateX(-50%) scale(1); }
+    }
+    .pet-click-anim #pet-body, .pet-click-anim #shine-layer {
+      animation: click-bounce 0.4s ease-out forwards !important;
+    }
+    .pet-enjoy-anim #pet-body, .pet-enjoy-anim #shine-layer {
+      animation: enjoy-shake 0.4s ease-in-out infinite !important;
+    }
+    .pet-enjoy-anim #expression-overlay {
+      opacity: 1;
+      animation: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="pet-container">
+    <div id="back-layer"><img src="../assets/pet_photo.png" alt="" /></div>
+    <div id="shadow-layer"></div>
+    <div id="pet-body"><img src="../assets/pet_photo.png" alt="" /></div>
+    <div id="shine-layer"><img src="../assets/pet_photo.png" alt="" /></div>
+    <div id="expression-overlay"></div>
+  </div>
+
+  <script>
+    const container = document.getElementById('pet-container');
+    const petBody = document.getElementById('pet-body');
+    const expressionOverlay = document.getElementById('expression-overlay');
+
+    const expressions = [
+      { emoji: '\u{1F604}', label: 'happy' },
+      { emoji: '\u{1F603}', label: 'shy' },
+      { emoji: '\u{1F62E}', label: 'surprised' }
+    ];
+
+    let mouseDownX = 0, mouseDownY = 0;
+    let dragStartX = 0, dragStartY = 0;
+    let isDragging = false, hasMoved = false;
+    let longPressTimer = null, longPressActive = false, expressionTimer = null;
+    let lastClickTime = 0, clickTimer = null;
+    const DRAG_THRESHOLD = 5;
+    const DOUBLE_CLICK_INTERVAL = 250;
+
+    container.addEventListener('dragstart', (e) => { e.preventDefault(); });
+
+    container.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      mouseDownX = e.screenX;
+      mouseDownY = e.screenY;
+      dragStartX = e.screenX;
+      dragStartY = e.screenY;
+      isDragging = true;
+      hasMoved = false;
+      longPressActive = false;
+      clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        if (!hasMoved) {
+          longPressActive = true;
+          startEnjoyMode();
+        }
+      }, 500);
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      const dx = e.screenX - dragStartX;
+      const dy = e.screenY - dragStartY;
+      if (!hasMoved && (Math.abs(e.screenX - mouseDownX) > DRAG_THRESHOLD || Math.abs(e.screenY - mouseDownY) > DRAG_THRESHOLD)) {
+        hasMoved = true;
+        clearTimeout(longPressTimer);
+        if (longPressActive) stopEnjoyMode();
+      }
+      if (hasMoved) {
+        dragStartX = e.screenX;
+        dragStartY = e.screenY;
+        window.petAPI.moveWindow(dx, dy);
+      }
+    });
+
+    document.addEventListener('mouseup', () => {
+      clearTimeout(longPressTimer);
+      isDragging = false;
+      if (longPressActive) { stopEnjoyMode(); return; }
+      if (!hasMoved) {
+        const now = Date.now();
+        if (now - lastClickTime < DOUBLE_CLICK_INTERVAL) {
+          clearTimeout(clickTimer);
+          lastClickTime = 0;
+          triggerExpression(true);
+        } else {
+          lastClickTime = now;
+          clickTimer = setTimeout(() => {
+            lastClickTime = 0;
+            triggerExpression(false);
+          }, DOUBLE_CLICK_INTERVAL);
+        }
+      }
+    });
+
+    function triggerExpression(isDoubleClick) {
+      let expr;
+      if (isDoubleClick) {
+        expr = { emoji: '\u{1F60D}', label: 'love' };
+      } else {
+        expr = expressions[Math.floor(Math.random() * expressions.length)];
+      }
+      expressionOverlay.textContent = expr.emoji;
+      expressionOverlay.classList.remove('show');
+      void expressionOverlay.offsetWidth;
+      expressionOverlay.classList.add('show');
+      container.classList.add('pet-click-anim');
+      clearTimeout(expressionTimer);
+      expressionTimer = setTimeout(() => {
+        expressionOverlay.classList.remove('show');
+        container.classList.remove('pet-click-anim');
+      }, 1500);
+    }
+
+    function startEnjoyMode() {
+      container.classList.remove('pet-click-anim');
+      container.classList.add('pet-enjoy-anim');
+      expressionOverlay.textContent = '\u{1F60C}';
+      expressionOverlay.classList.remove('show');
+      void expressionOverlay.offsetWidth;
+      expressionOverlay.classList.add('show');
+      spawnHearts();
+    }
+
+    function stopEnjoyMode() {
+      container.classList.remove('pet-enjoy-anim');
+      expressionOverlay.classList.remove('show');
+      longPressActive = false;
+    }
+
+    function spawnHearts() {
+      if (!longPressActive) return;
+      for (let i = 0; i < 3; i++) {
+        setTimeout(() => {
+          if (!longPressActive) return;
+          const heart = document.createElement('div');
+          heart.className = 'heart-particle';
+          heart.textContent = '\u2764';
+          heart.style.left = (35 + Math.random() * 130) + 'px';
+          heart.style.top = (15 + Math.random() * 50) + 'px';
+          heart.style.animationDelay = (Math.random() * 0.3) + 's';
+          container.appendChild(heart);
+          setTimeout(() => heart.remove(), 1800);
+        }, i * 300);
+      }
+      setTimeout(() => { if (longPressActive) spawnHearts(); }, 800);
+    }
+  </script>
+</body>
+</html>
